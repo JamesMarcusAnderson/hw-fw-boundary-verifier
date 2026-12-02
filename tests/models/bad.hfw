@@ -1,0 +1,3 @@
+# seamcheck test: malformed model - must fail to parse (exit 2).
+clock clk_sys 1000
+frobnicate this is not a directive

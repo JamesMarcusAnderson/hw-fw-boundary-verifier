@@ -1,0 +1,29 @@
+# seamcheck test: out-of-order interrupt handling.
+# IRQ_TICK (priority 1) and IRQ_DMA (priority 2) are both pending at c1.
+# The driver handles the lower-priority IRQ_TICK first. The verifier
+# must catch the ordering fault and name IRQ_TICK.
+
+clock clk_sys 1000
+clock clk_per 8000
+core clock clk_sys
+
+register CTRL addr 0x40000000 access rw reset 0x00000000 domain clk_sys busy 4 window WIN_DMA
+register DATA addr 0x40000004 access rw reset 0x00000000 domain clk_sys busy 2
+register PERSTAT addr 0x40001000 access ro reset 0x00000000 domain clk_per busy 0
+
+window WIN_DMA after IRQ_DMA min 2 max 20
+
+interrupt IRQ_DMA domain clk_per priority 2 mode edge sync
+interrupt IRQ_TICK domain clk_sys priority 1 mode level
+
+bootstage BOOT0 check check_sig0 next BOOT1
+bootstage BOOT1 check check_sig1 next none
+
+hwstate IDLE
+hwstate ACTIVE
+
+event 0 assert IRQ_TICK
+event 0 assert IRQ_DMA
+
+step 1 handle IRQ_TICK
+step 2 handle IRQ_DMA
