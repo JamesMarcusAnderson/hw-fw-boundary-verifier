@@ -8,21 +8,35 @@ BIN="build/seamcheck"
 PASS=0
 FAIL=0
 
-run_case() {
-    name="$1"; model="$2"; want_exit="$3"; want_pat="$4"
+# Print a failure line plus the indented program output, and count it.
+# Uses the global $out set by run_model.
+fail_dump() {
+    echo "FAIL $1"
+    echo "$out" | sed 's/^/    /'
+    FAIL=$((FAIL + 1))
+}
+
+# Run the verifier on a model; sets out/rc. Returns 0 when the exit
+# code matches, 1 (after reporting) when it does not.
+run_model() {
+    name="$1"; model="$2"; want_exit="$3"
     out=$("$BIN" "tests/models/$model" 2>&1)
     rc=$?
     if [ "$rc" != "$want_exit" ]; then
-        echo "FAIL $name: exit $rc, want $want_exit"
-        echo "$out" | sed 's/^/    /'
-        FAIL=$((FAIL + 1))
+        fail_dump "$name: exit $rc, want $want_exit"
+        return 1
+    fi
+    return 0
+}
+
+run_case() {
+    name="$1"; model="$2"; want_exit="$3"; want_pat="$4"
+    if ! run_model "$name" "$model" "$want_exit"; then
         return
     fi
     if [ -n "$want_pat" ]; then
         if ! echo "$out" | grep -q "$want_pat"; then
-            echo "FAIL $name: output lacks '$want_pat'"
-            echo "$out" | sed 's/^/    /'
-            FAIL=$((FAIL + 1))
+            fail_dump "$name: output lacks '$want_pat'"
             return
         fi
     fi
@@ -35,19 +49,12 @@ run_exact() {
     # line of the expected kind (guards against a model that is broken
     # in several ways at once and only happens to mention the right one)
     name="$1"; model="$2"; want_exit="$3"; want_pat="$4"
-    out=$("$BIN" "tests/models/$model" 2>&1)
-    rc=$?
-    if [ "$rc" != "$want_exit" ]; then
-        echo "FAIL $name: exit $rc, want $want_exit"
-        echo "$out" | sed 's/^/    /'
-        FAIL=$((FAIL + 1))
+    if ! run_model "$name" "$model" "$want_exit"; then
         return
     fi
     count=$(echo "$out" | grep -c "^\[[0-9]*\] $want_pat" || true)
     if [ "$count" != "1" ]; then
-        echo "FAIL $name: want exactly 1 '$want_pat' violation, got $count"
-        echo "$out" | sed 's/^/    /'
-        FAIL=$((FAIL + 1))
+        fail_dump "$name: want exactly 1 '$want_pat' violation, got $count"
         return
     fi
     echo "PASS $name"
